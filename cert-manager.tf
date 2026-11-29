@@ -33,9 +33,11 @@ locals {
         privateKey = {
           algorithm = "ECDSA" # NB Ed25519 is not yet supported by chrome 93 or firefox 91.
           size      = 256
+          rotationPolicy = "Never"
         }
-        duration   = "4320h" # NB 4320h (180 days). default is 2160h (90 days).
-        secretName = "ingress-tls"
+        duration    = "87600h"
+        renewBefore = "720h"
+        secretName  = "ingress-tls"
         issuerRef = {
           name  = "selfsigned"
           kind  = "ClusterIssuer"
