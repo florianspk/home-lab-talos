@@ -65,3 +65,98 @@ server:
   ingress:
     enabled: true
     tls: true
+
+# Notifications ArgoCD -> Discord (déploiement réussi, synchro en échec, app Degraded)
+notifications:
+  argocdUrl: "https://argocd.wheezy.lab"
+
+  # Le webhook est fourni par un SealedSecret (argocd-apps-homelab : bootstrap/core/argocd/extras/)
+  secret:
+    create: false
+
+  notifiers:
+    service.webhook.discord: |
+      url: $discord-webhook-url
+      headers:
+        - name: Content-Type
+          value: application/json
+
+  templates:
+    template.app-deployed: |
+      webhook:
+        discord:
+          method: POST
+          body: |
+            {"username": "Argo CD", "embeds": [{
+              "title": "✅ {{ .app.metadata.name }} déployé",
+              "url": "{{ .context.argocdUrl }}/applications/argocd/{{ .app.metadata.name }}",
+              "color": 3066993,
+              "fields": [
+                {"name": "Namespace", "value": "{{ .app.spec.destination.namespace }}", "inline": true},
+                {"name": "Version", "value": "{{- if .app.spec.sources -}}{{- $s := index .app.spec.sources 0 -}}{{- if $s.chart -}}{{ $s.chart }} {{ index .app.status.operationState.syncResult.revisions 0 }}{{- else -}}{{ trunc 7 (index .app.status.operationState.syncResult.revisions 0) }}{{- end -}}{{- else -}}{{ trunc 7 .app.status.operationState.syncResult.revision }}{{- end -}}", "inline": true},
+                {"name": "Santé", "value": "{{ .app.status.health.status }}", "inline": true}
+              ]{{ with .app.status.operationState.finishedAt }},
+              "timestamp": "{{ . }}"{{ end }}
+            }]}
+    template.app-sync-failed: |
+      webhook:
+        discord:
+          method: POST
+          body: |
+            {"username": "Argo CD", "embeds": [{
+              "title": "❌ {{ .app.metadata.name }} : synchro en échec",
+              "url": "{{ .context.argocdUrl }}/applications/argocd/{{ .app.metadata.name }}?operation=true",
+              "color": 15158332,
+              "description": {{ trunc 1500 .app.status.operationState.message | toJson }},
+              "fields": [
+                {"name": "Namespace", "value": "{{ .app.spec.destination.namespace }}", "inline": true},
+                {"name": "Phase", "value": "{{ .app.status.operationState.phase }}", "inline": true}
+              ]{{ with .app.status.operationState.finishedAt }},
+              "timestamp": "{{ . }}"{{ end }}
+            }]}
+    template.app-health-degraded: |
+      webhook:
+        discord:
+          method: POST
+          body: |
+            {"username": "Argo CD", "embeds": [{
+              "title": "⚠️ {{ .app.metadata.name }} : Degraded",
+              "url": "{{ .context.argocdUrl }}/applications/argocd/{{ .app.metadata.name }}",
+              "color": 15105570,
+              "description": {{ trunc 1500 (default "Au moins une ressource de l'application est en erreur." .app.status.health.message) | toJson }},
+              "fields": [
+                {"name": "Namespace", "value": "{{ .app.spec.destination.namespace }}", "inline": true}
+              ]
+            }]}
+
+  triggers:
+    # Une fois par synchro réelle (révisions de l'opération, pas de la cible : un commit sans effet
+    # sur l'app ne déclenche rien). Limité aux synchros terminées depuis < 15 min pour ne pas
+    # renvoyer tout l'historique au premier démarrage. Apps multi-sources : syncResult.revisions.
+    trigger.on-deployed: |
+      - description: Synchro réussie et application Healthy (multi-sources)
+        oncePer: app.status.operationState.syncResult.revisions
+        send: [app-deployed]
+        when: app.spec.sources != nil and app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy' and time.Now().Sub(time.Parse(app.status.operationState.finishedAt)).Minutes() < 15
+      - description: Synchro réussie et application Healthy (source unique)
+        oncePer: app.status.operationState.syncResult.revision
+        send: [app-deployed]
+        when: app.spec.sources == nil and app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status == 'Healthy' and time.Now().Sub(time.Parse(app.status.operationState.finishedAt)).Minutes() < 15
+    trigger.on-sync-failed: |
+      - description: Synchro en échec
+        oncePer: app.status.operationState.finishedAt
+        send: [app-sync-failed]
+        when: app.status.operationState != nil and app.status.operationState.phase in ['Error', 'Failed']
+    trigger.on-health-degraded: |
+      - description: Application Degraded
+        send: [app-health-degraded]
+        when: app.status.health.status == 'Degraded'
+
+  # Abonnement global : toutes les applications vers le service webhook "discord"
+  subscriptions:
+    - recipients:
+        - discord
+      triggers:
+        - on-deployed
+        - on-sync-failed
+        - on-health-degraded
