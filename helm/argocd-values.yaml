@@ -14,6 +14,22 @@ configs:
     statusbadge.enabled: true
     statusbadge.url: "https://argocd-badge.wheezy.fr/"
 
+    # Les Backup Velero héritent de l'annotation de tracking de leur Schedule :
+    # sans ça, un seul vieux backup PartiallyFailed passe l'app en Degraded
+    # pour toute sa durée de rétention. L'échec reste visible dans le message.
+    resource.customizations.health.velero.io_Backup: |
+      hs = {}
+      local phase = obj.status ~= nil and obj.status.phase or nil
+      if phase == nil or phase == "New" or phase == "Queued" or phase == "ReadyToStart"
+        or phase == "InProgress" or phase == "WaitingForPluginOperations"
+        or phase == "Finalizing" then
+        hs.status = "Progressing"
+      else
+        hs.status = "Healthy"
+      end
+      hs.message = "Backup " .. (phase or "pending")
+      return hs
+
     # Configuration OIDC
     oidc.config: |
       name: Authentik
