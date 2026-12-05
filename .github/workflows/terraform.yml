@@ -1,5 +1,6 @@
 # Plan sur chaque PR (résumé en commentaire, sans valeurs : repo public),
-# apply au merge sur main après validation manuelle (environnement GitHub "production").
+# apply automatique au merge sur main (environnement GitHub "production", sans reviewer, branche main seule).
+# Garde-fous : plan rejoué sous verrou et comparé au job plan (empreinte), refus si destruction/remplacement.
 #
 # Accès homelab : runner GitHub + Tailscale (OIDC, tag:ci, route 172.31.1.0/24 via pfsense).
 # Secrets (repo) : TS_OAUTH_CLIENT_ID, TS_AUDIENCE, TF_BACKEND_HCL, TF_PROD_TFVARS, PROXMOX_SSH_KEY.
@@ -121,7 +122,7 @@ jobs:
     needs: plan
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan.outputs.changes != '0'
     runs-on: ubuntu-latest
-    # Validation manuelle : reviewer obligatoire sur l'environnement production
+    # Environnement production : déploiement limité à main, pas de validation manuelle
     environment: production
     concurrency:
       group: terraform-apply-prod
