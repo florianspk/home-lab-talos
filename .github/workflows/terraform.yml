@@ -76,7 +76,10 @@ jobs:
 
       - name: Résumé
         id: summary
-        run: terraform show -json plan.tfplan | python3 .github/scripts/tf_plan_summary.py summary.md
+        run: |
+          # PyYAML : diff des machine configs / manifests par clé (sinon simple nombre de lignes)
+          python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y -qq python3-yaml > /dev/null
+          terraform show -json plan.tfplan | python3 .github/scripts/tf_plan_summary.py summary.md
 
       - name: Dry-run upgrade-k8s
         if: steps.summary.outputs.k8s_to != ''
@@ -158,6 +161,7 @@ jobs:
         env:
           EXPECTED: ${{ needs.plan.outputs.fingerprint }}
         run: |
+          python3 -c 'import yaml' 2>/dev/null || sudo apt-get install -y -qq python3-yaml > /dev/null
           terraform show -json plan.tfplan | python3 .github/scripts/tf_plan_summary.py summary.md
           got=$(grep '^fingerprint=' "$GITHUB_OUTPUT" | tail -1 | cut -d= -f2)
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
