@@ -16,6 +16,7 @@ on:
       - '.github/workflows/terraform.yml'
       - '.github/actions/terraform-setup/**'
       - '.github/scripts/tf_plan_summary.py'
+      - '.github/scripts/talos_image_check.py'
   push:
     branches: [main]
     paths:
@@ -25,6 +26,7 @@ on:
       - '.github/workflows/terraform.yml'
       - '.github/actions/terraform-setup/**'
       - '.github/scripts/tf_plan_summary.py'
+      - '.github/scripts/talos_image_check.py'
   workflow_dispatch:
 
 permissions:
@@ -78,6 +80,14 @@ jobs:
         id: summary
         run: terraform show -json plan.tfplan | python3 .github/scripts/tf_plan_summary.py summary.md
 
+      - name: Vérifier l'image d'upgrade Talos
+        # Upgrade OS : extensions du schematic (drbd, spin, qemu-guest-agent) dispo pour la nouvelle version
+        # et installer présent sur Image Factory ; sinon le plan échoue avant le merge (apply automatique)
+        if: steps.summary.outputs.talos_images != ''
+        env:
+          IMAGES: ${{ steps.summary.outputs.talos_images }}
+        run: python3 .github/scripts/talos_image_check.py summary.md $IMAGES
+
       - name: Dry-run upgrade-k8s
         if: steps.summary.outputs.k8s_to != ''
         env:
@@ -99,6 +109,8 @@ jobs:
           } >> summary.md
 
       - name: Publier le résumé
+        # Publié aussi quand une vérification échoue, pour voir pourquoi depuis la PR
+        if: ${{ !cancelled() && steps.summary.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}

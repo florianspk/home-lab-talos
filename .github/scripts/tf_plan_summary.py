@@ -8,6 +8,7 @@ Usage : terraform show -json plan.tfplan | tf_plan_summary.py summary.md
   destroy      true si une ressource est détruite ou remplacée
   k8s_to       version Kubernetes cible si talos_cluster change kubernetes_version, sinon vide
   talos_to     version Talos cible si l'image d'un talos_machine change, sinon vide
+  talos_images images cibles distinctes des talos_machine qui changent d'image (séparées par des espaces)
 """
 import hashlib
 import json
@@ -20,6 +21,7 @@ out_md = sys.argv[1]
 
 rows, fp, destroy = [], [], False
 k8s_to = talos_to = ""
+talos_images = set()
 
 for rc in plan.get("resource_changes", []):
     actions = rc["change"]["actions"]
@@ -42,6 +44,7 @@ for rc in plan.get("resource_changes", []):
     if rc["type"] == "talos_machine" and before.get("image") != after.get("image"):
         m = re.search(r":v([0-9][^@]*)$", str(after.get("image") or ""))
         talos_to = m.group(1) if m else "?"
+        talos_images.add(str(after.get("image") or ""))
 
     rows.append((addr, "/".join(actions), ", ".join(f"`{a}`" for a in attrs[:8]) + (" …" if len(attrs) > 8 else "")))
 
@@ -74,4 +77,4 @@ with open(out_md, "w") as f:
 
 with open(os.environ.get("GITHUB_OUTPUT", os.devnull), "a") as f:
     f.write(f"fingerprint={fingerprint}\nchanges={len(rows)}\ndestroy={str(destroy).lower()}\n"
-            f"k8s_to={k8s_to}\ntalos_to={talos_to}\n")
+            f"k8s_to={k8s_to}\ntalos_to={talos_to}\ntalos_images={' '.join(sorted(talos_images))}\n")
