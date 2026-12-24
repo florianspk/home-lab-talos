@@ -188,7 +188,7 @@ Talos et Kubernetes se montent via Terraform : `talos_machine` gère l'OS (`talo
 
 **Avant chaque upgrade** : backup du state, snapshot etcd (`talosctl -n <c0> etcd snapshot`), `terraform plan` relu.
 
-1. **Talos OS** (une mineure à la fois) : vérifier le schematic (Image Factory) et la santé du cluster (NFS, CNPG, `linstor r l`), merger la PR, puis `terraform apply -parallelism=1` (c0 d'abord, puis les workers un par un : drain → reboot → Ready → uncordon).
+1. **Talos OS** (une mineure à la fois) : vérifier le schematic (Image Factory) et la santé du cluster (NFS, CNPG, `linstor r l`), merger la PR : la CI fait le rolling (`.github/scripts/talos_rolling_apply.sh`) : c0 d'abord, puis les workers un par un ; avant chaque nœud elle attend un cluster sain (nœuds Ready et schedulables, CNPG sain, LINSTOR UpToDate) et bascule les primaires CNPG hors du worker, puis drain → reboot → Ready → uncordon. Au premier échec elle s'arrête et laisse ce nœud en l'état. En local, ne pas lancer un `terraform apply` global (même avec `-parallelism=1`, Terraform continue sur les autres nœuds quand un drain échoue) : utiliser le script ou le ciblage ci-dessous.
    Le provider n'attend pas la fin des resync DRBD entre deux workers : pour plus de contrôle, `terraform plan -target='talos_machine.<nœud>' -out=n.tfplan` puis `terraform apply n.tfplan`, nœud par nœud.
    Si un réplica CNPG reste bloqué en recovery : `checkpoint` + `select pg_switch_wal()` sur le primaire. Si l'upgrade bloque au démontage, c'est le NFS (montage `hard`).
 2. **Kubernetes** (une mineure à la fois, Talos à jour avant) :

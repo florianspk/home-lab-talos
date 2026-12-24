@@ -253,7 +253,8 @@ locals {
 # Config + version de l'OS de chaque nœud.
 # Monter var.talos_version change `image` => upgrade Talos (reboot). Un changement de la chaîne image,
 # même à version égale (registry, plateforme, digest), déclenche aussi un upgrade.
-# Upgrades OS : c0 d'abord, puis les workers ; lancer l'apply avec -parallelism=1 pour les faire un par un.
+# Upgrades OS : c0 d'abord, puis les workers un par un via .github/scripts/talos_rolling_apply.sh (CI) ou -target ;
+# pas d'apply global : quand un drain échoue, Terraform continue sur les autres workers et les laisse cordonnés.
 resource "talos_machine" "controller" {
   count                = var.controller_count
   client_configuration = talos_machine_secrets.talos.client_configuration
