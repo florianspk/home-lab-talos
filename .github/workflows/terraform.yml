@@ -16,6 +16,7 @@ on:
       - '.github/workflows/terraform.yml'
       - '.github/actions/terraform-setup/**'
       - '.github/scripts/tf_plan_summary.py'
+      - '.github/scripts/talos_rolling_apply.sh'
       - '.github/scripts/talos_image_check.py'
   push:
     branches: [main]
@@ -26,6 +27,7 @@ on:
       - '.github/workflows/terraform.yml'
       - '.github/actions/terraform-setup/**'
       - '.github/scripts/tf_plan_summary.py'
+      - '.github/scripts/talos_rolling_apply.sh'
       - '.github/scripts/talos_image_check.py'
   workflow_dispatch:
 
@@ -183,14 +185,9 @@ jobs:
           fi
 
       - name: Terraform apply
-        # -parallelism=1 : upgrades Talos nœud par nœud (c0 puis les workers)
-        run: |
-          set -o pipefail
-          if ! terraform apply -parallelism=1 -lock-timeout=15m plan.tfplan > /dev/null 2>&1; then
-            echo "::error::terraform apply a échoué (détail masqué, vérifier en local)"
-            exit 1
-          fi
-          echo "apply OK"
+        # Upgrade OS en rolling (c0 puis w0..wN), un nœud à la fois avec contrôles de santé (nœuds, CNPG,
+        # LINSTOR) et switchover CNPG avant chaque drain ; arrêt au premier échec. Voir le script.
+        run: .github/scripts/talos_rolling_apply.sh plan.tfplan
 
       - name: Nettoyage
         if: always()

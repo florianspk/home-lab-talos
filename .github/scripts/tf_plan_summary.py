@@ -293,7 +293,7 @@ else:
     if destroy:
         md += ["> [!CAUTION]", "> Destruction ou remplacement : l'apply CI refuse, à faire en local.", ""]
     if talos_to:
-        md += ["> [!WARNING]", f"> Upgrade **Talos → {talos_to}** : reboot de chaque nœud (apply `-parallelism=1`).", ""]
+        md += ["> [!WARNING]", f"> Upgrade **Talos → {talos_to}** : reboot de chaque nœud, un par un (rolling avec contrôles de santé et switchover CNPG, arrêt au premier échec).", ""]
     if k8s_to:
         md += ["> [!WARNING]", f"> Upgrade **Kubernetes → {k8s_to}** via `talos_cluster` (upgrade-k8s).", ""]
     md += ["| Ressource | Action | Attributs |", "|---|---|---|"]
